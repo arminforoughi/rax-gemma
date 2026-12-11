@@ -12,6 +12,7 @@ The lessons from running this rig for weeks are kept, and only those:
 
 from __future__ import annotations
 
+import os
 import time
 
 import numpy as np
@@ -35,8 +36,15 @@ class So101(WristCameraArm):
         "twist_fraction": 0.5,    # the operator: "do half of the angle"
         "twist_max": 45.0,
         "twist_ambiguous": 70.0,  # nearly perpendicular: roll negative, what worked here
-        "target_v": 405.0,        # reach until it sits in the grip cells (the grid's bottom
-        "along_tol_px": 18.0,     # row, 384-480px): the operator's "put it in the grid"
+        "target_v": 420.0,        # reach until it sits in the grip cells (the grid's bottom
+        "along_tol_px": 12.0,     # row, 384-480px): the operator's "put it in the grid";
+                                  # 405 grasped short, 435 (+-18) ended at 451, past it
+        "trim_steps": 24,         # 14 ran out ~180px short on the Pi; then it grasped air
+        "centre_tol_px": 90.0,    # the operator: "just grab it"; within 90px across (with
+                                  # aim_offset 80) the cube is between the open jaws
+        "square_on_descend": False,  # the operator: no wrist bend at the end...
+        "hold_wrist": True,       # ...nor in the drop and lift (the angle-holding IK bent it)
+        "trim_budget_m": 0.12,    # 0.07 ran out with the object still 90px ahead
     }
     #: The moving fingertip in the wrist image (the fixed one is the profile's hand_uv).
     MOVING_TIP_UV = (210.0, 476.0)
@@ -61,11 +69,16 @@ class So101(WristCameraArm):
         FeetechMotorsBus._handshake = lambda self: None      # the gripper pings too slowly
         self._clear_overload()
         c = self.p.camera
+        # RAX_DEPTH=1: stereo depth aligned to the colour frame (for rax.fpv). Off by default:
+        # the profile notes the stereo pipeline once crashed this camera.
+        use_depth = c.use_depth or os.environ.get("RAX_DEPTH", "").lower() in ("1", "true", "yes")
         for attempt in range(6):
             self.robot = make_robot_from_config(SO101FollowerConfig(
                 port=self.port, id="so101_follower",
-                cameras={"front": OAKDCameraConfig(fps=c.fps, width=c.width,
-                                                   height=c.height, use_depth=False)}))
+                cameras={"front": OAKDCameraConfig(
+                    fps=c.fps, width=c.width, height=c.height, use_depth=use_depth,
+                    # closer minimum range: the camera rides 10cm behind the fingertips
+                    stereo_extended_disparity=use_depth)}))
             try:
                 self.robot.connect()
                 break
@@ -107,6 +120,8 @@ class So101(WristCameraArm):
                     raise
                 self._reconnect_camera()
         q = np.array([float(obs[f"{m}.pos"]) for m in self.motors])
+        d = obs.get("front_depth")
+        self.depth_mm = None if d is None else np.asarray(d)
         return q, float(obs.get("gripper.pos", 0.0)), obs["front"]
 
     def _write(self, q_deg, gripper_pct) -> None:

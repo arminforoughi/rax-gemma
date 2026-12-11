@@ -99,6 +99,7 @@ class WristCameraArm:
         self.io_lock = threading.RLock()
         self.stop_flag = threading.Event()
         self.rgb = None                    # the latest frame, RGB
+        self.depth_mm = None               # stereo depth aligned to it, if the camera gives one
         self.q = self.home.copy()
         self.gripper_pct = 0.0
         self.min_bearing_deg: float | None = None   # a guardrail, set by the caller
@@ -207,6 +208,13 @@ class WristCameraArm:
         import cv2
         self.observe()
         return None if self.rgb is None else cv2.cvtColor(self.rgb, cv2.COLOR_RGB2BGR)
+
+    def depth(self):
+        """Metres along the optical axis, aligned to the last frame (0 = no reading), or
+        None when this camera gives no depth (see ``RAX_DEPTH`` in ``rax.robots.so101``)."""
+        if self.depth_mm is None:
+            return None
+        return np.asarray(self.depth_mm, np.float32).reshape(self.depth_mm.shape[:2]) / 1000.0
 
     def cast(self, uv, q):
         if not self.has_handeye:
