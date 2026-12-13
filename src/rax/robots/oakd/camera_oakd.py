@@ -168,14 +168,19 @@ class OAKDCamera(Camera):
 
         w = self.capture_width or 640
         h = self.capture_height or 480
-        rgb_out = rgb_cam.requestOutput((w, h), dai.ImgFrame.Type.BGR888i)
+        # With stereo on, colour runs no faster than the stereo pair: at 30 frames/s it
+        # starved stereo to 0 depth frames/s on a Raspberry Pi over USB 2 and crashed the camera.
+        export_stereo = bool(getattr(self.config, "export_stereo_rectified", False))
+        stereo_on = self.use_depth or export_stereo
+        rgb_fps = float(self.fps or 30)
+        if stereo_on and getattr(self.config, "stereo_mono_size", (640, 400)):
+            rgb_fps = min(rgb_fps, 15.0)
+        rgb_out = rgb_cam.requestOutput((w, h), dai.ImgFrame.Type.BGR888i, fps=rgb_fps)
         # Keep only the most recent frame to reduce stale RGB/depth pairing.
         self._color_queue = rgb_out.createOutputQueue(maxSize=1, blocking=False)
 
-        export_stereo = bool(getattr(self.config, "export_stereo_rectified", False))
-
         # ---- Stereo depth / rectified pair (optional) ----
-        if self.use_depth or export_stereo:
+        if stereo_on:
             left_cam = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_B)
             right_cam = pipeline.create(dai.node.Camera).build(dai.CameraBoardSocket.CAM_C)
 
