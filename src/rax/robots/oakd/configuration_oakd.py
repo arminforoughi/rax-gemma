@@ -71,6 +71,14 @@ class OAKDCameraConfig(CameraConfig):
     stereo_confidence_threshold: int = 200
     stereo_extended_disparity: bool = False
     export_stereo_rectified: bool = False
+    # The stereo pair at 640x400 and no sub-pixel: on a Raspberry Pi over USB 2 the full
+    # resolution pair gave 0 depth frames and crashed the camera (X_LINK_ERROR), and
+    # sub-pixel cut it to 1.5 frames/s; 640x400 without it gives ~15 (2026-12-12, kiwi2).
+    # Stereo also needs the camera on its own power (powered hub or Y-adapter): the Pi 5
+    # gives USB 600 mA in all on a 3 A supply, and the camera crashed every few seconds.
+    # stereo_mono_size=None asks for full resolution, as before.
+    stereo_mono_size: tuple[int, int] | None = (640, 400)
+    stereo_subpixel: bool = False
 
     def __post_init__(self) -> None:
         self.color_mode = ColorMode(self.color_mode)

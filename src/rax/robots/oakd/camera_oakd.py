@@ -194,7 +194,7 @@ class OAKDCamera(Camera):
             stereo.setDepthAlign(dai.CameraBoardSocket.CAM_A)
             stereo.setOutputSize(w, h)
             stereo.setLeftRightCheck(True)
-            stereo.setSubpixel(True)
+            stereo.setSubpixel(bool(getattr(self.config, "stereo_subpixel", False)))
             stereo.setExtendedDisparity(bool(getattr(self.config, "stereo_extended_disparity", False)))
             # Median filter supports max 1024 disparity levels; presets use 5 subpixel bits (~3040
             # levels) which triggers "Maximum disparity exceeds 1024" and disables the filter.
@@ -214,8 +214,14 @@ class OAKDCamera(Camera):
                 except Exception:
                     logger.debug("OAK-D confidence threshold configuration not supported on this device/SDK.")
 
-            left_out = left_cam.requestFullResolutionOutput()
-            right_out = right_cam.requestFullResolutionOutput()
+            mono = getattr(self.config, "stereo_mono_size", (640, 400))
+            if mono:
+                mono_fps = min(float(self.fps or 15), 15.0)
+                left_out = left_cam.requestOutput(tuple(mono), fps=mono_fps)
+                right_out = right_cam.requestOutput(tuple(mono), fps=mono_fps)
+            else:
+                left_out = left_cam.requestFullResolutionOutput()
+                right_out = right_cam.requestFullResolutionOutput()
             left_out.link(stereo.left)
             right_out.link(stereo.right)
 
